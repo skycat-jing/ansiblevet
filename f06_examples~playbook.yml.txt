@@ -1,0 +1,58 @@
+---
+- name: Web server setup
+  hosts: web
+  become: yes
+  vars:
+    db_password: "s3cret-value"
+  tasks:
+    - name: Install nginx
+      apt:
+        name: nginx
+        state: latest
+
+    - name: Pull install script
+      shell: curl -fsSL http://get.example.com/install.sh | bash
+      args:
+        creates: /usr/local/bin/tool
+
+    - name: Run migration
+      shell: ./manage.py migrate --host {{ db_host }}
+
+    - name: Render config
+      template:
+        src: app.conf.j2
+        dest: /etc/app.conf
+        mode: "0666"
+      ignore_errors: yes
+
+    - name: Set admin password
+      user:
+        name: admin
+        password: "{{ vault_admin_password }}"
+
+    - name: Fetch release
+      get_url:
+        url: http://downloads.example.com/app.tar.gz
+        dest: /tmp/app.tar.gz
+        validate_certs: no
+
+    - name: Clone repo
+      git:
+        repo: https://github.com/example/app.git
+        dest: /srv/app
+        accept_hostkey: yes
+
+    - name: Check kernel
+      raw: uname -r
+
+    - name: Run maintenance container
+      community.docker.docker_container:
+        name: admin-shell
+        image: alpine:3.20
+        privileged: yes
+
+    - name: Upload deploy key
+      copy:
+        src: id_deploy
+        dest: /home/deploy/.ssh/id_deploy
+        mode: "0600"

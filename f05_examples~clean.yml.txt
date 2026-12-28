@@ -1,0 +1,44 @@
+---
+- name: Harden the web server
+  hosts: web
+  become: yes
+  vars:
+    app_port: 8080
+    db_password: "{{ vault_db_password }}"
+  tasks:
+    - name: Install nginx
+      package:
+        name: nginx
+        state: present
+
+    - name: Create app user
+      user:
+        name: app
+        shell: /usr/sbin/nologin
+        system: yes
+
+    - name: Render app config
+      template:
+        src: app.conf.j2
+        dest: /etc/app/app.conf
+        mode: "0644"
+      notify: Restart app
+
+    - name: Run migration
+      command: /usr/local/bin/app migrate
+      args:
+        creates: /var/lib/app/migrated
+      changed_when: false
+
+    - name: Fetch release over TLS
+      get_url:
+        url: https://downloads.example.com/app.tar.gz
+        dest: /tmp/app.tar.gz
+        mode: "0644"
+        checksum: "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+
+  handlers:
+    - name: Restart app
+      systemd:
+        name: app
+        state: restarted
